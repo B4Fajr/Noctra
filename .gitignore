@@ -1,0 +1,8 @@
+.DS_Store
+Source/stage/*.app/Contents/MacOS/
+Source/stage/*.app/Contents/_CodeSignature/
+*.dmg
+*.key
+mac.json
+phone.json
+Noctra-pair.json

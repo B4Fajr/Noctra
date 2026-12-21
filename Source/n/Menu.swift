@@ -266,7 +266,7 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             i.target=self
             if state {i.state = .on}
         }
-        add("Noctra  ·  " + manager.note,nil)
+        add("Noctra  ·  " + (manager.isActive && !manager.powerEnabled ? "Lid protection off" : manager.note),nil)
         if manager.isActive { add("End timer",#selector(endSession)) }
         add("When plugged in · " + (manager.auto ? "\(manager.hours)h" : "Off") + "…",#selector(charge),manager.auto)
         add("Launch at login",#selector(login),SMAppService.mainApp.status == .enabled)

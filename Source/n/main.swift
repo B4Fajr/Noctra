@@ -75,11 +75,24 @@ func battery() -> (Int,Bool) {
         if t != countdownText { countdownText=t }
         if powerEnabled && !has("awake"){flag("heartbeat",true);flag("awake",true)}
     }
+    var missedChecks=0
+    func checkHelper(){
+        guard powerEnabled else{return}
+        if has("probe"){missedChecks += 1}else{missedChecks=0}
+        if !has("run") || missedChecks >= 2 {
+            powerEnabled=false
+            flag("run",false)
+            note="Lid protection off · Authorize power access"
+            return
+        }
+        flag("probe",true)
+    }
     func tick(){
         ticks += 1
         if settingUp && ticks%3==0 {checkAccess()}
         if ticks%60==1 {Updates.check()}
         if ticks%5==0 {
+            checkHelper()
             stats=battery()
             if auto && !previousAC && stats.1 && !isActive {begin(Double(hours)*3600,charger:true)}
 
@@ -120,6 +133,7 @@ func battery() -> (Int,Bool) {
         guard !powerEnabled else{return}
         flags=URL(fileURLWithPath:"/private/tmp/noctra-"+UUID().uuidString)
         try? fm.createDirectory(at:flags,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        missedChecks=0
         flag("run",true);flag("heartbeat",true);flag("waiting",true)
         if isActive { flag("awake",true);flag("auto",lowLid) }
         let script = """
@@ -135,8 +149,8 @@ func battery() -> (Int,Bool) {
         rm -f waiting
         while [ -f run ] && kill -0 \(getpid()); do
           if [ -f awake ] && [ $(( $(date +%s) - $(stat -f %m heartbeat || echo 0) )) -lt 35 ]; then
-            if [ "$owned" = 0 ] && /usr/bin/pmset -g | grep -Eq 'SleepDisabled[[:space:]]+0'; then
-              /usr/bin/pmset -a disablesleep 1 && owned=1
+            if /usr/bin/pmset -g | grep -Eq 'SleepDisabled[[:space:]]+0'; then
+              /usr/bin/pmset -a disablesleep 1 && owned=1 || exit 1
             fi
             if [ -f auto ] && /usr/sbin/ioreg -r -k AppleClamshellState -d 4 | grep -q 'AppleClamshellState.*= Yes'; then
               if [ "$manual" = 0 ] && [ "$eco" = 0 ] && /usr/bin/pmset -g custom | awk '/lowpowermode/ {n++; sum+=$2} END {exit !(n>0 && sum==0)}'; then
@@ -154,6 +168,7 @@ func battery() -> (Int,Bool) {
           fi
           if [ -f low ]; then manual=1; eco=0; /usr/bin/pmset -a lowpowermode 1; rm -f low; fi
           if [ -f normal ]; then manual=1; eco=0; /usr/bin/pmset -a lowpowermode 0; rm -f normal; fi
+          rm -f probe
           sleep 1
         done
         """
@@ -164,7 +179,9 @@ func battery() -> (Int,Bool) {
         powerEnabled=reply != nil && error==nil
         flag("heartbeat",true)
         note=powerEnabled ? "Power controls on":"Power setup cancelled"
+        let requested=flags
         DispatchQueue.main.asyncAfter(deadline:.now()+3){
+            guard self.flags==requested else{return}
             if self.powerEnabled && self.has("waiting"){self.powerEnabled=false;self.flag("run",false);self.note="Power helper unavailable";self.updateLid()}
         }
         updateLid()

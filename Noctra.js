@@ -32,7 +32,7 @@ try{
   if(id==="network" && (data?.ok===false || data?.error==="Mac did not confirm"))notice=data?.error==="Mac did not confirm"?"Mac did not confirm":"Allow access on Mac"
   if(!data?.ok || typeof data.active!=="boolean" || (data.active && !Number.isFinite(Date.parse(data.endsAt))))throw Error()
   online=true
-  mac={at:Date.now()/1000,end:data.active?Date.parse(data.endsAt)/1000:0,battery:data.batteryPercent,low:data.lowPower,power:typeof data.lowPower==="boolean",network:data.networkKind==="hotspot"?"Hotspot":"Wi-Fi",busy:data.hotspotPhase==="pending"}
+  mac={at:Date.now()/1000,end:data.active?Date.parse(data.endsAt)/1000:0,battery:data.batteryPercent,charging:data.isCharging===true,low:data.lowPower,power:typeof data.lowPower==="boolean",network:data.networkKind==="hotspot"?"Hotspot":"Wi-Fi",busy:data.hotspotPhase==="pending"}
   if(id==="network"){
     s.target=mac.network==="Hotspot"?"Wi-Fi":"Hotspot"
     s.switchUntil=Date.now()/1000+65
@@ -108,7 +108,12 @@ battery.borderWidth=1
 battery.borderColor=new Color(mac.low?"#FFCB54":"#938DAD")
 battery.setPadding(3,4,3,4)
 battery.centerAlignContent()
-if(mac.low){
+if(online && mac.charging){
+  const bolt=battery.addImage(SFSymbol.named("bolt.fill").image)
+  bolt.imageSize=new Size(8,11)
+  bolt.tintColor=new Color(mac.low?"#FFCB54":"#80E6AE")
+  battery.addSpacer(2)
+} else if(mac.low){
   const leaf=battery.addImage(SFSymbol.named("leaf.fill").image)
   leaf.imageSize=new Size(11,11)
   leaf.tintColor=new Color("#F4C860")

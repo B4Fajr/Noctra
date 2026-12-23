@@ -6,11 +6,11 @@ import Observation
 let prefs = UserDefaults.standard
 let fm = FileManager.default
 let support = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Noctra")
-func battery() -> (Int,Bool) {
+func battery() -> (Int,Bool,charging:Bool) {
     let info=IOPSCopyPowerSourcesInfo().takeRetainedValue()
     guard let source=(IOPSCopyPowerSourcesList(info).takeRetainedValue() as NSArray).firstObject,
-          let d=IOPSGetPowerSourceDescription(info,source as AnyObject)?.takeUnretainedValue() as? [String:Any] else{return (-1,false)}
-    return (d["Current Capacity"] as? Int ?? -1,d["Power Source State"] as? String == "AC Power")
+          let d=IOPSGetPowerSourceDescription(info,source as AnyObject)?.takeUnretainedValue() as? [String:Any] else{return (-1,false,false)}
+    return (d["Current Capacity"] as? Int ?? -1,d["Power Source State"] as? String == "AC Power",d["Is Charging"] as? Bool ?? false)
 }
 @MainActor @Observable final class SessionManager {
     let config=(maxDuration:2592000.0,defaultPreset:3600.0)

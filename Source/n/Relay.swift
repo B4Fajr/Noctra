@@ -35,7 +35,8 @@ import Foundation
                         guard case let .string(txt)=msg,let p=try? JSONDecoder().decode([String:String].self,from:Data(txt.utf8)),let id=p["id"],UUID(uuidString:id) != nil,let action=p["action"],!seen.contains(id) else{continue}
                         seen.append(id);if seen.count>128{seen.removeFirst()}
                         let ok=await m.perform(action)
-                        var reply:[String:Any]=["id":id,"ok":ok,"active":m.isActive,"batteryPercent":battery().0,"networkKind":m.kind=="Hotspot" ? "hotspot":"wifi","hotspotPhase":m.phase,"observedAt":Int(Date().timeIntervalSince1970*1000)]
+                        let power=battery()
+                        var reply:[String:Any]=["id":id,"ok":ok,"active":m.isActive,"batteryPercent":power.0,"isCharging":power.charging,"networkKind":m.kind=="Hotspot" ? "hotspot":"wifi","hotspotPhase":m.phase,"observedAt":Int(Date().timeIntervalSince1970*1000)]
                         if m.powerEnabled {reply["lowPower"]=ProcessInfo.processInfo.isLowPowerModeEnabled}
                         if let end=m.session?.endsAt {reply["endsAt"]=ISO8601DateFormatter().string(from:end)}
                         let data=try JSONSerialization.data(withJSONObject:reply)

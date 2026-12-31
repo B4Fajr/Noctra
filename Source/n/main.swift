@@ -35,7 +35,8 @@ func battery() -> (Int,Bool,charging:Bool) {
     var previousAC=battery().1
     var stats=battery()
     var ticks=0
-    var flags=URL(fileURLWithPath:"/private/tmp/noctra-"+UUID().uuidString)
+    var channel:PowerChannel?
+    var lidProtected=false
     var powerEnabled=false
     func start(duration:Double) async {begin(duration)}
     func begin(_ duration:Double,charger:Bool=false){
@@ -56,6 +57,7 @@ func battery() -> (Int,Bool,charging:Bool) {
         display.update(active:false)
         if assertion != 0 {IOPMAssertionRelease(assertion);assertion=0}
         session=nil
+        lidProtected=false
         countdownText=""
         flag("awake",false)
         note="Ready"
@@ -74,14 +76,15 @@ func battery() -> (Int,Bool,charging:Bool) {
         let t=SessionMath.formatCountdown(remaining:left,shape:s.countdownShape)
         if t != countdownText { countdownText=t }
         if powerEnabled && !has("awake"){flag("heartbeat",true);flag("awake",true)}
+        // Idle assertions alone do not prevent clamshell sleep.
+        lidProtected = powerEnabled && has("run") && !has("waiting") && LidObserver.sleepDisabled
     }
     var missedChecks=0
     func checkHelper(){
         guard powerEnabled else{return}
         if has("probe"){missedChecks += 1}else{missedChecks=0}
         if !has("run") || missedChecks >= 2 {
-            powerEnabled=false
-            flag("run",false)
+            disconnectPower()
             note="Lid protection off · Authorize power access"
             return
         }
@@ -123,22 +126,25 @@ func battery() -> (Int,Bool,charging:Bool) {
             hours=n;auto=true
         }
     }
-    func has(_ name:String)->Bool{fm.fileExists(atPath:flags.appendingPathComponent(name).path)}
-    func flag(_ name:String,_ on:Bool){
-        let url=flags.appendingPathComponent(name)
-        if on {try? Data().write(to:url,options:.atomic)}
-        else if has(name){try? fm.removeItem(at:url)}
+    func has(_ name:String)->Bool{channel?.has(name) == true}
+    func flag(_ name:String,_ on:Bool){channel?.set(name,on)}
+    func disconnectPower(){
+        powerEnabled=false
+        lidProtected=false
+        channel?.close()
+        channel=nil
     }
     func power(){
-        guard !powerEnabled else{return}
-        flags=URL(fileURLWithPath:"/private/tmp/noctra-"+UUID().uuidString)
-        try? fm.createDirectory(at:flags,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+        guard channel == nil else{return}
+        guard let requested=try? PowerChannel(in:support) else {
+            note="Cannot set up power controls"
+            return
+        }
+        channel=requested
         missedChecks=0
-        flag("run",true);flag("heartbeat",true);flag("waiting",true)
-        if isActive { flag("awake",true);flag("auto",lowLid) }
         let script = """
         export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-        cd \(flags.path) || exit 1
+        cd \(requested.quotedPath) || exit 1
         owned=0
         eco=0
         manual=0
@@ -177,14 +183,21 @@ func battery() -> (Int,Bool,charging:Bool) {
         var error:NSDictionary?
         let reply=NSAppleScript(source:"do shell script (\""+escaped+"\") with prompt \"Allow Noctra to keep timers running with the lid closed and control Low Power Mode until you quit.\" with administrator privileges")?.executeAndReturnError(&error)
         powerEnabled=reply != nil && error==nil
-        flag("heartbeat",true)
-        note=powerEnabled ? "Power controls on":"Power setup cancelled"
-        let requested=flags
-        DispatchQueue.main.asyncAfter(deadline:.now()+3){
-            guard self.flags==requested else{return}
-            if self.powerEnabled && self.has("waiting"){self.powerEnabled=false;self.flag("run",false);self.note="Power helper unavailable";self.updateLid()}
+        guard powerEnabled else {
+            disconnectPower()
+            note="Power setup cancelled"
+            return
         }
+        note="Power controls on"
+        // The timer may have ended while the authorization dialog was open.
+        stats=battery()
+        clock()
         updateLid()
+        DispatchQueue.main.asyncAfter(deadline:.now()+3){
+            guard self.channel?.directory == requested.directory, self.has("waiting") else{return}
+            self.disconnectPower()
+            self.note="Power helper unavailable"
+        }
     }
     func checkAccess(){
         let trusted=Setup.canSwitch()
@@ -275,8 +288,8 @@ func battery() -> (Int,Bool,charging:Bool) {
     }
     func applicationWillTerminate(_ notification:Notification){
         lidMute.stop()
-        m.powerEnabled=false;m.stop();m.flag("run",false)
-        try? fm.removeItem(at:m.flags)
+        m.stop()
+        m.disconnectPower()
     }
 }
 let app=NSApplication.shared

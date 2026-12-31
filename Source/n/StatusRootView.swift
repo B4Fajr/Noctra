@@ -21,6 +21,7 @@ struct StatusRootView: View {
             if manager.isActive || model.starting {
                 Text(countdownText)
                     .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(manager.isActive && !manager.lidProtected ? Color.orange : Color.primary)
                     .monospacedDigit()
                     .contentTransition(.numericText(countsDown: true))
                     .animation(Motion.tick(reduceMotion: reduceMotion), value: countdownText)
@@ -51,7 +52,8 @@ struct StatusRootView: View {
     }
 
     private var countdownText: String {
-        model.pendingCountdown ?? (manager.countdownText.isEmpty ? "Starting…" : manager.countdownText)
+        let time = model.pendingCountdown ?? (manager.countdownText.isEmpty ? "Starting…" : manager.countdownText)
+        return manager.isActive && !manager.lidProtected ? "⚠︎ " + time : time
     }
 
     private func quickAction(_ symbol: String) -> some View {

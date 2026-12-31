@@ -26,6 +26,8 @@ Requires an Apple silicon Mac running macOS 26 or later.
 2. Open Noctra. The app is ad-hoc signed and unnotarized. If blocked, review **System Settings → Privacy & Security → Open Anyway**.
 3. Click the eye in the menu bar, enter a duration such as `1h 30m` and press Return. Right-click for settings.
 
+Wait for the ⚠︎ beside the timer to disappear before closing the lid. If it stays visible, right-click Noctra and choose **Authorize power access** if offered.
+
 Keep your Mac ventilated. The timer can leave your desktop accessible.
 
 ## Permissions

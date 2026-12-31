@@ -82,6 +82,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     private func observeSession() {
         withObservationTracking {
             _ = manager.session
+            _ = manager.lidProtected
+            _ = manager.powerEnabled
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.sessionChanged()
@@ -105,6 +107,10 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             return self != nil
         }
         statusItem.button?.setAccessibilityCustomActions(active ? [add, end] : [add])
+        if active && !manager.lidProtected {
+            statusItem.button?.toolTip = manager.powerEnabled ? "Wait for lid protection before closing." : "Lid protection off. Right-click to authorize power access."
+            return
+        }
         statusItem.button?.toolTip = active ? "+ adds one hour. Hold × to end." : "+ starts a one-hour timer."
     }
 
@@ -266,7 +272,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             i.target=self
             if state {i.state = .on}
         }
-        add("Noctra  ·  " + (manager.isActive && !manager.powerEnabled ? "Lid protection off" : manager.note),nil)
+        let protection = manager.lidProtected ? "Lid protection on" : "Lid protection off"
+        add("Noctra  ·  " + (manager.isActive ? protection : manager.note),nil)
         if manager.isActive { add("End timer",#selector(endSession)) }
         add("When plugged in · " + (manager.auto ? "\(manager.hours)h" : "Off") + "…",#selector(charge),manager.auto)
         add("Launch at login",#selector(login),SMAppService.mainApp.status == .enabled)
